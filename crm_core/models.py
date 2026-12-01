@@ -108,6 +108,10 @@ class Negocio(models.Model):
     estado = models.CharField(max_length=20, choices=ESTADO_CHOICES, default='em_curso', verbose_name="Estado do Negócio")
     data_registo = models.DateTimeField(auto_now_add=True, verbose_name="Data do Registo")
 
+
+    def __str__(self):
+        return f"Correção em {self.negocio.referencia_imovel} ({self.data_alteracao.strftime('%d/%m/%Y')})"
+
     class Meta:
         verbose_name = "Negócio / Imóvel Negociado"
         verbose_name_plural = "Negócios / Imóveis Negociados"
@@ -115,3 +119,17 @@ class Negocio(models.Model):
 
     def __str__(self):
         return f"{self.get_tipo_negocio_display()} - Ref: {self.referencia_imovel} ({self.cliente.nome_completo})"
+class HistoricoNegocio(models.Model):
+    negocio = models.ForeignKey(
+        Negocio,
+        on_delete=models.CASCADE,
+        related_name='historico_alteracoes',
+        verbose_name="Negócio"
+    )
+    responsavel = models.CharField(max_length=150, verbose_name="Responsável pela Correção")
+    data_alteracao = models.DateTimeField(auto_now_add=True, verbose_name="Data/Hora da Correção")
+    motivo = models.CharField(max_length=255, blank=True, verbose_name="Motivo da Correção")
+    alteracoes = models.TextField(verbose_name="Campos Corrigidos")
+
+    class Meta:
+        ordering = ['-data_alteracao']

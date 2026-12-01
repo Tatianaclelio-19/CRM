@@ -362,6 +362,7 @@
                                     <th style="color: #0618B5;">Valor</th>
                                     <th style="color: #0618B5;">Estado</th>
                                     <th style="color: #0618B5;">Data</th>
+                                    <th class="text-end" style="color: #0618B5;">Ações</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -385,11 +386,102 @@
                                         {% endif %}
                                     </td>
                                     <td><small class="text-muted fw-semibold">{{ negocio.data_registo|date:"d/m/Y" }}</small></td>
+                                    <td class="text-end">
+                                        <div class="d-inline-flex gap-1">
+                                            <button type="button" class="btn btn-sm px-2" data-bs-toggle="modal" data-bs-target="#modalEditarNegocio{{ negocio.pk }}" style="background-color: #ffffff; color: #0618B5; border: 1px solid #0618B5; font-weight: 600;">
+                                                ✏️ Editar
+                                            </button>
+                                            {% if negocio.historico_alteracoes.exists %}
+                                            <button type="button" class="btn btn-sm btn-outline-secondary px-2" data-bs-toggle="collapse" data-bs-target="#historicoNegocio{{ negocio.pk }}">
+                                                🕒 ({{ negocio.historico_alteracoes.count }})
+                                            </button>
+                                            {% endif %}
+                                        </div>
+                                    </td>
                                 </tr>
+
+                                {% if negocio.historico_alteracoes.exists %}
+                                <tr class="collapse bg-light" id="historicoNegocio{{ negocio.pk }}">
+                                    <td colspan="6" class="p-3">
+                                        <div class="small">
+                                            <div class="fw-bold mb-2" style="color: #0618B5;">📋 Registo de Correções Auditadas ({{ negocio.referencia_imovel }}):</div>
+                                            {% for reg in negocio.historico_alteracoes.all %}
+                                            <div class="border-top pt-2 mt-2">
+                                                <div class="d-flex justify-content-between text-muted">
+                                                    <span>👤 <strong>{{ reg.responsavel }}</strong></span>
+                                                    <span>📅 {{ reg.data_alteracao|date:"d/m/Y H:i" }}</span>
+                                                </div>
+                                                {% if reg.motivo %}
+                                                <div class="text-dark mt-1"><em>Motivo: {{ reg.motivo }}</em></div>
+                                                {% endif %}
+                                                <div class="mt-1 text-dark" style="white-space: pre-line;">{{ reg.alteracoes }}</div>
+                                            </div>
+                                            {% endfor %}
+                                        </div>
+                                    </td>
+                                </tr>
+                                {% endif %}
                                 {% endfor %}
                             </tbody>
                         </table>
                     </div>
+
+                    <!-- Janelas Modais de Correção (Fora da tabela para compatibilidade Bootstrap) -->
+                    {% for negocio in negocios %}
+                    <div class="modal fade" id="modalEditarNegocio{{ negocio.pk }}" tabindex="-1" aria-hidden="true">
+                        <div class="modal-dialog modal-dialog-centered">
+                            <div class="modal-content border-0 shadow">
+                                <div class="modal-header text-white" style="background-color: #0618B5;">
+                                    <h5 class="modal-title fs-6 fw-bold">✏️ Corrigir Transação — {{ negocio.referencia_imovel }}</h5>
+                                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Fechar"></button>
+                                </div>
+                                <form method="POST" action="{% url 'editar_negocio' negocio.pk %}">
+                                    {% csrf_token %}
+                                    <div class="modal-body">
+                                        <div class="row g-2">
+                                            <div class="col-md-6">
+                                                <label class="form-label small fw-bold" style="color: #0618B5;">Tipo de Transação</label>
+                                                <select name="tipo_negocio" class="form-select form-select-sm">
+                                                    <option value="venda" {% if negocio.tipo_negocio == 'venda' %}selected{% endif %}>Venda</option>
+                                                    <option value="compra" {% if negocio.tipo_negocio == 'compra' %}selected{% endif %}>Compra</option>
+                                                    <option value="arrendamento" {% if negocio.tipo_negocio == 'arrendamento' %}selected{% endif %}>Arrendamento</option>
+                                                </select>
+                                            </div>
+                                            <div class="col-md-6">
+                                                <label class="form-label small fw-bold" style="color: #0618B5;">Estado do Negócio</label>
+                                                <select name="estado" class="form-select form-select-sm">
+                                                    <option value="em_curso" {% if negocio.estado == 'em_curso' %}selected{% endif %}>Em Curso / Negociação</option>
+                                                    <option value="concluido" {% if negocio.estado == 'concluido' %}selected{% endif %}>Fechado / Concluído</option>
+                                                    <option value="cancelado" {% if negocio.estado == 'cancelado' %}selected{% endif %}>Cancelado</option>
+                                                </select>
+                                            </div>
+                                            <div class="col-md-6">
+                                                <label class="form-label small fw-bold" style="color: #0618B5;">Referência do Imóvel</label>
+                                                <input type="text" name="referencia_imovel" class="form-control form-control-sm" value="{{ negocio.referencia_imovel }}" required>
+                                            </div>
+                                            <div class="col-md-6">
+                                                <label class="form-label small fw-bold" style="color: #0618B5;">Valor (€)</label>
+                                                <input type="number" step="0.01" name="valor" class="form-control form-control-sm" value="{{ negocio.valor|stringformat:'f'|default_if_none:'' }}">
+                                            </div>
+                                            <div class="col-12">
+                                                <label class="form-label small fw-bold" style="color: #0618B5;">Morada do Imóvel</label>
+                                                <input type="text" name="morada_imovel" class="form-control form-control-sm" value="{{ negocio.morada_imovel }}" required>
+                                            </div>
+                                            <div class="col-12 mt-2">
+                                                <label class="form-label small fw-bold text-danger">Motivo da Correção (Auditoria)</label>
+                                                <input type="text" name="motivo" class="form-control form-control-sm" placeholder="Ex: Correção de referência ou ajuste de valor" required>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="modal-footer bg-light">
+                                        <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                                        <button type="submit" class="btn btn-sm text-white fw-bold" style="background-color: #0618B5;">💾 Gravar Correção</button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
                 {% else %}
                     <p class="text-muted mb-0">Ainda não existem transações registadas para este cliente.</p>
                 {% endif %}

@@ -1,7 +1,7 @@
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import messages
 from django.db.models import Q
-from .models import Cliente, Interacao, Negocio
+from .models import Cliente, Interacao, Negocio, HistoricoNegocio
 from django.utils import timezone
 from .forms import ClienteForm, InteracaoForm, NegocioForm
 from django.views.decorators.debug import sensitive_post_parameters
@@ -805,3 +805,73 @@ def apagar_dados_cliente_rgpd(request, pk):
         return redirect('listar_clientes')
 
     return redirect('detalhe_cliente', pk=pk)
+@login_required
+def editar_negocio(request, pk):
+    """Edita um negócio sem sobrepor silenciosamente, registando histórico com data, responsável e campos alterados."""
+    negocio = get_object_or_404(Negocio, pk=pk)
+    cliente = negocio.cliente
+
+    if request.method == 'POST':
+        # 1. Guardar valores atuais antes da alteração
+        mapa_tipos = dict(Negocio.TIPO_NEGOCIO_CHOICES)
+        mapa_estados = dict(Negocio.ESTADO_CHOICES)
+
+        antigo_tipo = negocio.tipo_negocio
+        antiga_ref = negocio.referencia_imovel or ""
+        antiga_morada = negocio.morada_imovel or ""
+        antigo_valor = negocio.valor
+        antigo_estado = negocio.estado
+
+        # 2. Ler novos valores do formulário Modal
+        novo_tipo = request.POST.get('tipo_negocio', antigo_tipo).strip()
+        nova_ref = request.POST.get('referencia_imovel', '').strip()
+        nova_morada = request.POST.get('morada_imovel', '').strip()
+        valor_str = request.POST.get('valor', '').strip().replace(',', '.')
+        novo_estado = request.POST.get('estado', antigo_estado).strip()
+        motivo = request.POST.get('motivo', '').strip()
+
+        from decimal import Decimal, InvalidOperation
+        try:
+            novo_valor = Decimal(valor_str) if valor_str else None
+        except InvalidOperation:
+            messages.error(request, "⚠️ Valor inválido. Utilize apenas números (ex: 185000.00).")
+            return redirect('detalhe_cliente', pk=cliente.pk)
+
+        # 3. Comparar campo a campo para gerar o registo de auditoria
+        mudancas = []
+        if novo_tipo != antigo_tipo:
+            mudancas.append(f"• Tipo: '{mapa_tipos.get(antigo_tipo, antigo_tipo)}' ➔ '{mapa_tipos.get(novo_tipo, novo_tipo)}'")
+        if nova_ref != antiga_ref:
+            mudancas.append(f"• Referência: '{antiga_ref or 'Vazio'}' ➔ '{nova_ref or 'Vazio'}'")
+        if nova_morada != antiga_morada:
+            mudancas.append(f"• Morada: '{antiga_morada or 'Vazio'}' ➔ '{nova_morada or 'Vazio'}'")
+        if novo_valor != antigo_valor:
+            v_ant = f"{antigo_valor:,.2f} €" if antigo_valor is not None else "Sem valor"
+            v_nov = f"{novo_valor:,.2f} €" if novo_valor is not None else "Sem valor"
+            mudancas.append(f"• Valor: '{v_ant}' ➔ '{v_nov}'")
+        if novo_estado != antigo_estado:
+            mudancas.append(f"• Estado: '{mapa_estados.get(antigo_estado, antigo_estado)}' ➔ '{mapa_estados.get(novo_estado, novo_estado)}'")
+
+        if not mudancas:
+            messages.info(request, "Nenhuma alteração foi detetada nos campos da transação.")
+            return redirect('detalhe_cliente', pk=cliente.pk)
+
+        # 4. Aplicar alterações e gravar pista de auditoria
+        negocio.tipo_negocio = novo_tipo
+        negocio.referencia_imovel = nova_ref
+        negocio.morada_imovel = nova_morada
+        negocio.valor = novo_valor
+        negocio.estado = novo_estado
+        negocio.save()
+
+        nome_responsavel = request.user.get_full_name() or request.user.username
+        HistoricoNegocio.objects.create(
+            negocio=negocio,
+            responsavel=nome_responsavel,
+            motivo=motivo,
+            alteracoes="\n".join(mudancas)
+        )
+
+        messages.success(request, f"✏️ Transação ({negocio.referencia_imovel}) corrigida e registada no histórico de auditoria.")
+
+    return redirect('detalhe_cliente', pk=cliente.pk)

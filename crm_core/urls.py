@@ -15,4 +15,5 @@ urlpatterns = [
     path('campanha-whatsapp/', views.preparar_campanha_whatsapp, name='preparar_campanha_whatsapp'),
     path('campanha-whatsapp/registar-lote/<int:pk>/', views.registar_envio_whatsapp_lote, name='registar_envio_whatsapp_lote'),
     path('cliente/<int:pk>/apagar-rgpd/', views.apagar_dados_cliente_rgpd, name='apagar_dados_cliente_rgpd'),
+    path('negocio/<int:pk>/editar/', views.editar_negocio, name='editar_negocio'),
 ]
